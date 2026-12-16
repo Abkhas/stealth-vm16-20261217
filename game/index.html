@@ -79,6 +79,8 @@ function draw() {
   crack = surge ? Math.max(0, crack - 0.5)
     : crack + (inGlare() ? 0.13 : 0.045);
   if (crack >= 100) msg = 'GLAZE SHATTERED in the sun. Press R.';
+  else if (crack >= 80) msg = 'Glaze singing — bank it (4) or find surge spray.';
+  else if (suspicion >= GATE_LINE) msg = 'Vane has read you. Press R.';
   const g = ctx.createLinearGradient(0, 0, 0, 560);
   g.addColorStop(0, '#a8dcf2'); g.addColorStop(1, '#e8f7ee');
   ctx.fillStyle = g; ctx.fillRect(0, 0, 1024, 560);
