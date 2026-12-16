@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<title>PORCELAIN REGATTA</title>
+<style>
+ body{margin:0;background:#bfe6f5;font-family:Georgia,serif;color:#12303d}
+ #wrap{width:1024px;margin:0 auto} canvas{display:block;background:#cdeefb}
+ #hud{padding:8px 14px;font-size:15px;background:#fff8e6}
+ button{font:inherit;margin:2px;padding:4px 8px;cursor:pointer}
+</style></head><body><div id="wrap">
+<canvas id="cv" width="1024" height="560"></canvas>
+<div id="hud"></div><div id="rail"></div>
+</div>
+<script type="module">
+import { CROSSINGS, TOOLS, TOTALS, PRIZE, GATE_LINE, START,
+  applyTool, gateOutcome } from './campaign.js';
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+let idx = START.crossing - 1, purse = START.purse;
+let suspicion = START.suspicion, crack = START.crack;
+let x = 470, y = 400, owned = new Set(), msg = '', t0 = performance.now();
+const keys = {};
+addEventListener('keydown', e => { keys[e.key.toLowerCase()] = true;
+  const i = TOOLS.findIndex(t => t.key === e.key);
+  if (i >= 0) buy(i);
+  if (e.key.toLowerCase() === 'e') cross();
+  if (e.key.toLowerCase() === 'r') restart();
+});
+addEventListener('keyup', e => keys[e.key.toLowerCase()] = false);
+function buy(i) {
+  if (owned.has(i)) return;
+  const r = applyTool(purse, suspicion, TOOLS[i]);
+  if (!r) { msg = 'Purse cannot cover ' + TOOLS[i].name; return; }
+  purse = r.purse; suspicion = r.suspicion; owned.add(i);
+  if (i === 3) crack = 0;
+  msg = TOOLS[i].name + ': ' + TOOLS[i].gain;
+  drawRail();
+}
+function inGlare() {
+  const c = CROSSINGS[idx], t = (performance.now() - t0) / 1000;
+  const glare = 512 + 330 * Math.sin(2 * Math.PI * t / c.sweep + c.phase);
+  const covered = owned.has(0) || owned.has(4) || (owned.has(7) && x < 460);
+  return !covered && Math.abs(x - glare) < 95;
+}
+function cross() {
+  const r = gateOutcome({ suspicion, inGlare: inGlare() });
+  if (r.caught) { msg = 'CAUGHT — Vane takes the $' + PRIZE + ' swan. Press R.'; }
+  else if (idx + 1 < CROSSINGS.length) {
+    idx++; owned.clear(); suspicion = CROSSINGS[idx].suspicion;
+    crack = 41; x = 120; t0 = performance.now();
+    msg = 'Through. Crossing ' + (idx + 1) + '/' + TOTALS.crossings;
+    drawRail();
+  } else msg = 'REGATTA REACHED — the swan is yours.';
+}
+function restart() {
+  idx = START.crossing - 1; purse = START.purse;
+  suspicion = START.suspicion; crack = START.crack;
+  owned.clear(); x = 470; y = 400; msg = ''; t0 = performance.now();
+  drawRail();
+}
+function figure(fx, fy, coat, label) {
+  ctx.strokeStyle = coat; ctx.lineWidth = 9;
+  ctx.beginPath(); ctx.moveTo(fx, fy); ctx.lineTo(fx - 11, fy + 42);
+  ctx.moveTo(fx, fy); ctx.lineTo(fx + 13, fy + 42); ctx.stroke();
+  ctx.fillStyle = coat; ctx.fillRect(fx - 14, fy - 40, 28, 42);
+  ctx.fillStyle = '#f2c9a0'; ctx.beginPath();
+  ctx.arc(fx, fy - 52, 12, 0, 7); ctx.fill();
+  ctx.fillStyle = '#fff8e6'; ctx.fillRect(fx - 62, fy - 92, 124, 20);
+  ctx.fillStyle = '#12303d'; ctx.font = 'bold 11px sans-serif';
+  ctx.textAlign = 'center'; ctx.fillText(label, fx, fy - 78);
+}
+function draw() {
+  const c = CROSSINGS[idx], t = (performance.now() - t0) / 1000;
+  if (keys['a'] || keys['arrowleft']) x -= 2.4;
+  if (keys['d'] || keys['arrowright']) x += 2.4;
+  if (keys['w'] || keys['arrowup']) y -= 2;
+  if (keys['s'] || keys['arrowdown']) y += 2;
+  x = Math.max(70, Math.min(954, x)); y = Math.max(300, Math.min(500, y));
+  const surge = t >= c.surgeAt && t <= c.surgeAt + 4;
+  if (inGlare()) suspicion += (owned.has(1) ? 4.2 : 8.4) / 60 * (surge ? 0.35 : 1);
+  crack = surge ? Math.max(0, crack - 0.5)
+    : crack + (inGlare() ? 0.13 : 0.045);
+  if (crack >= 100) msg = 'GLAZE SHATTERED in the sun. Press R.';
+  const g = ctx.createLinearGradient(0, 0, 0, 560);
+  g.addColorStop(0, '#a8dcf2'); g.addColorStop(1, '#e8f7ee');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, 1024, 560);
+  ctx.fillStyle = '#fff8e6'; ctx.strokeStyle = '#1d6f8e'; ctx.lineWidth = 2;
+  ctx.fillRect(70, 8, 884, 74); ctx.strokeRect(70, 8, 884, 74);
+  ctx.fillStyle = '#12303d'; ctx.font = 'bold 24px Georgia'; ctx.textAlign = 'center';
+  ctx.fillText('Raise the $96 screen or bank it for $34 — or cross the gate', 512, 38);
+  ctx.fillStyle = '#8a1c1c'; ctx.font = 'bold 21px Georgia';
+  ctx.fillText('and lose the $1,040 porcelain swan to Lockmaster Vane', 512, 66);
+  ctx.fillStyle = '#1d6f8e'; ctx.font = 'bold 15px sans-serif';
+  ctx.fillText('CROSSING ' + (idx + 1) + '/' + TOTALS.crossings + ' · ' +
+    c.lock.toUpperCase() + ' · ' + c.tide.toUpperCase() + ' · PURSE $' + purse, 512, 104);
+  // canal, lock gates, towpath
+  ctx.fillStyle = '#3f9dbd'; ctx.fillRect(60, 300, 904, 150);
+  ctx.fillStyle = '#7fc7dd';
+  for (let i = 0; i < 16; i++) ctx.fillRect(80 + i * 56, 330 + (i % 3) * 34, 38, 5);
+  ctx.fillStyle = '#8a6b45'; ctx.fillRect(60, 450, 904, 58);
+  ctx.fillStyle = '#5d4326';
+  ctx.fillRect(600, 190, 26, 260); ctx.fillRect(700, 190, 26, 260);
+  ctx.save(); ctx.translate(613, 320); ctx.rotate(-0.5);
+  ctx.fillStyle = '#6e4f2a'; ctx.fillRect(0, -9, 150, 18); ctx.restore();
+  ctx.save(); ctx.translate(713, 320); ctx.rotate(0.5);
+  ctx.fillStyle = '#6e4f2a'; ctx.fillRect(-150, -9, 150, 18); ctx.restore();
+  // gate glare band
+  const glare = 512 + 330 * Math.sin(2 * Math.PI * t / c.sweep + c.phase);
+  ctx.fillStyle = 'rgba(255,214,90,0.55)';
+  ctx.beginPath(); ctx.moveTo(glare - 40, 120); ctx.lineTo(glare + 40, 120);
+  ctx.lineTo(glare + 95, 508); ctx.lineTo(glare - 95, 508); ctx.fill();
+  if (owned.has(0)) { ctx.fillStyle = 'rgba(46,107,80,0.9)';
+    ctx.fillRect(560, 150, 260, 330); ctx.fillStyle = '#fff';
+    ctx.font = 'bold 16px sans-serif'; ctx.fillText('CANVAS SCREEN RAISED', 690, 180); }
+  if (surge) { ctx.fillStyle = 'rgba(255,255,255,0.45)';
+    ctx.fillRect(60, 120, 904, 388); ctx.fillStyle = '#1d6f8e';
+    ctx.font = 'bold 19px sans-serif';
+    ctx.fillText('SLUICE SURGE — CRACK RESETTING', 512, 140); }
+  // narrowboats + willows + bollards
+  for (const [bx, col] of [[150, '#c0392b'], [820, '#27618e']]) {
+    ctx.fillStyle = col; ctx.fillRect(bx, 392, 150, 26);
+    ctx.fillStyle = '#fff8e6'; ctx.fillRect(bx + 30, 366, 80, 26);
+  }
+  ctx.fillStyle = '#2e8b57';
+  for (const wx of [110, 300, 900]) { ctx.beginPath();
+    ctx.arc(wx, 250, 52, 0, 7); ctx.fill();
+    ctx.fillStyle = '#6e4f2a'; ctx.fillRect(wx - 6, 290, 12, 60);
+    ctx.fillStyle = '#2e8b57'; }
+  ctx.fillStyle = '#263238';
+  for (let i = 0; i < 12; i++) ctx.fillRect(90 + i * 76, 462, 14, 26);
+  figure(880, 330, '#5b2a86', 'LOCKMASTER VANE');
+  figure(300, 386, '#b5651d', 'LOCK BOY');
+  figure(x, y, '#14532d', 'YOU + $1,040 SWAN');
+  ctx.fillStyle = '#ffffff'; ctx.beginPath();
+  ctx.ellipse(x + 24, y - 46, 17, 10, -0.4, 0, 7); ctx.fill();
+  ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 5; ctx.beginPath();
+  ctx.arc(x + 38, y - 58, 9, 3.4, 6.4); ctx.stroke();
+  ctx.fillStyle = '#e67e22'; ctx.fillRect(x + 45, y - 68, 10, 4);
+  // bars
+  for (const [bx, frac, lab, col] of [
+    [60, suspicion / GATE_LINE, 'SUSPICION ' + Math.floor(suspicion) + '% / 78% Vane line', '#c0392b'],
+    [534, crack / 100, 'CRACK ' + Math.floor(crack) + '% — surge resets, bank pauses', '#7d6608']]) {
+    ctx.fillStyle = '#fff'; ctx.fillRect(bx, 516, 430, 22);
+    ctx.fillStyle = col; ctx.fillRect(bx, 516, 430 * Math.min(1, frac), 22);
+    ctx.strokeStyle = '#12303d'; ctx.strokeRect(bx, 516, 430, 22);
+    ctx.fillStyle = '#12303d'; ctx.font = 'bold 13px sans-serif';
+    ctx.textAlign = 'left'; ctx.fillText(lab, bx + 7, 531);
+  }
+  document.getElementById('hud').textContent =
+    'WASD move · 1-8 tools · E cross at the gate · R restart · ' + msg;
+  requestAnimationFrame(draw);
+}
+function drawRail() {
+  const rail = document.getElementById('rail'); rail.innerHTML = '';
+  TOOLS.forEach((tool, i) => {
+    const b = document.createElement('button');
+    b.textContent = tool.key + ' ' + tool.name + ' ' +
+      (tool.price < 0 ? '+$' + (-tool.price) : '$' + tool.price);
+    b.disabled = owned.has(i); b.onclick = () => buy(i);
+    rail.appendChild(b);
+  });
+  const e = document.createElement('button');
+  e.textContent = 'E CROSS $0 = LOSE $1,040'; e.onclick = cross;
+  rail.appendChild(e);
+}
+drawRail(); draw();
+</script></body></html>
